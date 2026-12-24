@@ -19,13 +19,53 @@ jobs:
         run: |
           brew install cmake ninja
 
-      - name: Configure and Build
+      - name: Build SDL2 for iOS (arm64)
+        run: |
+          git clone --depth 1 --branch release-2.30.9 https://github.com /tmp/SDL2
+          cmake -S /tmp/SDL2 -B /tmp/SDL2-build -G Ninja \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
+            -DSDL_SHARED=OFF \
+            -DSDL_STATIC=ON \
+            -DCMAKE_INSTALL_PREFIX=/tmp/ios-deps
+          cmake --build /tmp/SDL2-build --config Release
+          cmake --install /tmp/SDL2-build
+
+      - name: Patch CMakeLists for iOS
+        run: |
+          # Отключаем поиск macOS Homebrew dylibs для iOS
+          sed -i '' 's/if(APPLE)/if(APPLE AND NOT IOS)/g' CMakeLists.txt
+
+      - name: Configure and Build reVC
         run: |
           mkdir build-ios && cd build-ios
           cmake .. -G Ninja \
             -DCMAKE_SYSTEM_NAME=iOS \
             -DCMAKE_OSX_ARCHITECTURES=arm64 \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
-            -DREVC_AUDIO=OAL \
-            -DREVC_WITH_LIBS=ON
+            -DCMAKE_PREFIX_PATH=/tmp/ios-deps \
+            -DLIBRW_PLATFORM=GL3 \
+            -DLIBRW_GL3_GFXLIB=SDL2 \
+            -DREVC_AUDIO=OAL
           cmake --build . --config Release
+
+      - name: Package IPA
+        if: always()
+        run: |
+          mkdir -p Payload
+          if [ -d "build-ios/src/reVC.app" ]; then
+            cp -r build-ios/src/reVC.app Payload/
+          elif [ -f "build-ios/src/reVC" ]; then
+            mkdir -p Payload/reVC.app
+            cp build-ios/src/reVC Payload/reVC.app/
+          fi
+          zip -r reVC-iOS.ipa Payload
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reVC-iOS-ipa
+          path: reVC-iOS.ipa
+
