@@ -29,6 +29,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build clang lld llvm uuid-dev libssl-dev libxml2-dev libbz2-dev zlib1g-dev libplist-dev zip unzip git
+          sudo ln -sf /bin/true /usr/bin/codesign
 
       - name: Setup iOS SDK & ldid
         run: |
@@ -197,6 +198,7 @@ jobs:
         with:
           name: reVC-iOS-ipa
           path: reVC-iOS.ipa
+
 
 
 
