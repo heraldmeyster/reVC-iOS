@@ -34,6 +34,10 @@ jobs:
       - name: Patch CMakeLists for iOS
         run: |
           sed -i '' 's/if(APPLE)/if(APPLE AND NOT IOS)/g' CMakeLists.txt
+          sed -i '' 's/if(NOT ANDROID)/if(NOT ANDROID AND NOT IOS)/g' vendor/librw/src/CMakeLists.txt
+          echo 'if(IOS)' >> vendor/librw/src/CMakeLists.txt
+          echo '  target_link_libraries(librw PUBLIC "-framework OpenGLES" "-framework UIKit" "-framework Foundation" "-framework CoreGraphics" "-framework QuartzCore" "-framework Metal" "-framework AudioToolbox" "-framework CoreAudio" "-framework AVFoundation" "-framework GameController" "-framework CoreHaptics" "-framework CoreMotion" "-framework OpenAL")' >> vendor/librw/src/CMakeLists.txt
+          echo 'endif()' >> vendor/librw/src/CMakeLists.txt
 
       - name: Configure and Build reVC
         run: |
@@ -43,6 +47,7 @@ jobs:
             -DCMAKE_OSX_ARCHITECTURES=arm64 \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
             -DCMAKE_PREFIX_PATH=/tmp/ios-deps \
+            -DSDL2_DIR=/tmp/ios-deps/lib/cmake/SDL2 \
             -DLIBRW_PLATFORM=GL3 \
             -DLIBRW_GL3_GFXLIB=SDL2 \
             -DREVC_AUDIO=OAL
@@ -66,3 +71,4 @@ jobs:
         with:
           name: reVC-iOS-ipa
           path: reVC-iOS.ipa
+
