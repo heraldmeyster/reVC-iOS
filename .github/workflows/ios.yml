@@ -78,6 +78,7 @@ jobs:
           git clone --depth 1 --branch 1.23.1 "https://${HOST}/kcat/openal-soft.git" /tmp/openal
           cmake -S /tmp/openal -B /tmp/openal-build -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE=/tmp/ios.toolchain.cmake \
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
             -DLIBTYPE=STATIC \
             -DALSOFT_UTILS=OFF \
             -DALSOFT_EXAMPLES=OFF \
@@ -166,6 +167,7 @@ jobs:
         with:
           name: reVC-iOS-ipa
           path: reVC-iOS.ipa
+
 
 
 
