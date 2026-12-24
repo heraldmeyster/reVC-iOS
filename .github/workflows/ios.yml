@@ -22,8 +22,7 @@ jobs:
           path: |
             /tmp/ios-deps
             /tmp/ios-sdks
-            /tmp/ldid-bin
-          key: ios-deps-v2-arm64
+          key: ios-deps-v3-arm64
 
       - name: Install system build tools
         run: |
@@ -31,22 +30,16 @@ jobs:
           sudo apt-get install -y cmake ninja-build clang lld llvm uuid-dev libssl-dev libxml2-dev libbz2-dev zlib1g-dev libplist-dev zip unzip git
           sudo ln -sf /bin/true /usr/bin/codesign
 
-      - name: Setup iOS SDK & ldid
+      - name: Setup iOS SDK
         run: |
           if [ "${{ steps.cache-ios-deps.outputs.cache-hit }}" != "true" ]; then
             HOST="github.com"
             git clone --depth 1 "https://${HOST}/xybp888/iOS-SDKs.git" /tmp/ios-sdks
             SDK_PATH=$(find /tmp/ios-sdks -maxdepth 1 -name "iPhoneOS*.sdk" | sort -V | tail -n 1)
             find "$SDK_PATH" -name "*.tbd" -exec sed -i 's/, arm64e\.x1-ios//g' {} +
-
-            mkdir -p /tmp/ldid-bin
-            git clone --depth 1 "https://${HOST}/ProcursusTeam/ldid.git" /tmp/ldid
-            make -C /tmp/ldid -j$(nproc)
-            cp /tmp/ldid/ldid /tmp/ldid-bin/
           fi
           SDK_PATH=$(find /tmp/ios-sdks -maxdepth 1 -name "iPhoneOS*.sdk" | sort -V | tail -n 1)
           echo "SDK_PATH=$SDK_PATH" >> $GITHUB_ENV
-          sudo cp /tmp/ldid-bin/ldid /usr/local/bin/
 
       - name: Create iOS CMake Toolchain
         run: |
@@ -151,7 +144,6 @@ jobs:
           if [ -n "$BIN_PATH" ]; then
             cp "$BIN_PATH" Payload/reVC.app/reVC
             chmod +x Payload/reVC.app/reVC
-            ldid -S Payload/reVC.app/reVC
           fi
           cat << 'EOF' > Payload/reVC.app/Info.plist
           <?xml version="1.0" encoding="UTF-8"?>
@@ -170,6 +162,10 @@ jobs:
             <string>1.0</string>
             <key>CFBundleVersion</key>
             <string>1</string>
+            <key>CFBundleSupportedPlatforms</key>
+            <array>
+              <string>iPhoneOS</string>
+            </array>
             <key>LSRequiresIPhoneOS</key>
             <true/>
             <key>UIFileSharingEnabled</key>
@@ -198,7 +194,6 @@ jobs:
         with:
           name: reVC-iOS-ipa
           path: reVC-iOS.ipa
-
 
 
 
