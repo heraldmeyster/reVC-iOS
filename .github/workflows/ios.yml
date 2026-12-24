@@ -125,6 +125,7 @@ jobs:
           echo 'if(IOS)' >> vendor/librw/src/CMakeLists.txt
           echo '  target_link_libraries(librw PUBLIC "-framework OpenGLES" "-framework UIKit" "-framework Foundation" "-framework CoreGraphics" "-framework QuartzCore" "-framework Metal" "-framework AudioToolbox" "-framework CoreAudio" "-framework AVFoundation" "-framework GameController" "-framework CoreHaptics" "-framework CoreMotion")' >> vendor/librw/src/CMakeLists.txt
           echo 'endif()' >> vendor/librw/src/CMakeLists.txt
+          echo 'target_link_libraries(reVC PRIVATE "/tmp/ios-deps/lib/libSDL2main.a")' >> src/CMakeLists.txt
 
       - name: Configure and Build reVC
         run: |
@@ -136,7 +137,6 @@ jobs:
             -DSDL2_DIR=/tmp/ios-deps/lib/cmake/SDL2 \
             -DOPENAL_INCLUDE_DIR=/tmp/ios-deps/include \
             -DOPENAL_LIBRARY=/tmp/ios-deps/lib/libopenal.a \
-            -DCMAKE_EXE_LINKER_FLAGS="/tmp/ios-deps/lib/libSDL2main.a" \
             -DLIBRW_PLATFORM=GL3 \
             -DLIBRW_GL3_GFXLIB=SDL2 \
             -DREVC_AUDIO=OAL
@@ -197,6 +197,7 @@ jobs:
         with:
           name: reVC-iOS-ipa
           path: reVC-iOS.ipa
+
 
 
 
