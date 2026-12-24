@@ -16,6 +16,16 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Cache iOS SDK, toolchain and dependencies
+        id: cache-ios-deps
+        uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/ios-deps
+            /tmp/ios-sdks
+            /tmp/ldid-bin
+          key: ios-deps-v1-arm64
+
       - name: Install system build tools
         run: |
           sudo apt-get update
@@ -23,15 +33,20 @@ jobs:
 
       - name: Setup iOS SDK & ldid
         run: |
-          HOST="github.com"
-          git clone --depth 1 "https://${HOST}/xybp888/iOS-SDKs.git" /tmp/ios-sdks
-          SDK_PATH=$(find /tmp/ios-sdks -maxdepth 1 -name "iPhoneOS*.sdk" | sort -V | tail -n 1)
-          find "$SDK_PATH" -name "*.tbd" -exec sed -i 's/, arm64e\.x1-ios//g' {} +
-          echo "SDK_PATH=$SDK_PATH" >> $GITHUB_ENV
+          if [ "${{ steps.cache-ios-deps.outputs.cache-hit }}" != "true" ]; then
+            HOST="github.com"
+            git clone --depth 1 "https://${HOST}/xybp888/iOS-SDKs.git" /tmp/ios-sdks
+            SDK_PATH=$(find /tmp/ios-sdks -maxdepth 1 -name "iPhoneOS*.sdk" | sort -V | tail -n 1)
+            find "$SDK_PATH" -name "*.tbd" -exec sed -i 's/, arm64e\.x1-ios//g' {} +
 
-          git clone --depth 1 "https://${HOST}/ProcursusTeam/ldid.git" /tmp/ldid
-          make -C /tmp/ldid -j$(nproc)
-          sudo cp /tmp/ldid/ldid /usr/local/bin/
+            mkdir -p /tmp/ldid-bin
+            git clone --depth 1 "https://${HOST}/ProcursusTeam/ldid.git" /tmp/ldid
+            make -C /tmp/ldid -j$(nproc)
+            cp /tmp/ldid/ldid /tmp/ldid-bin/
+          fi
+          SDK_PATH=$(find /tmp/ios-sdks -maxdepth 1 -name "iPhoneOS*.sdk" | sort -V | tail -n 1)
+          echo "SDK_PATH=$SDK_PATH" >> $GITHUB_ENV
+          sudo cp /tmp/ldid-bin/ldid /usr/local/bin/
 
       - name: Create iOS CMake Toolchain
         run: |
@@ -64,6 +79,7 @@ jobs:
           EOF
 
       - name: Build SDL2, OpenAL-Soft and mpg123 for iOS (arm64)
+        if: steps.cache-ios-deps.outputs.cache-hit != 'true'
         run: |
           HOST="github.com"
           git clone --depth 1 --branch release-2.30.9 "https://${HOST}/libsdl-org/SDL.git" /tmp/SDL2
@@ -97,7 +113,7 @@ jobs:
           cmake --build /tmp/mpg123-build --target libmpg123 --config Release -j$(nproc)
           mkdir -p /tmp/ios-deps/lib /tmp/ios-deps/include
           cp /tmp/mpg123-build/src/libmpg123/libmpg123.a /tmp/ios-deps/lib/
-          find /tmp/mpg123-build /tmp/mpg123 -name "mpg123.h" -exec cp {} /tmp/ios-deps/include/ \;
+          find /tmp/mpg123-build /tmp/mpg123 -name "*123.h" -exec cp {} /tmp/ios-deps/include/ \;
 
       - name: Patch CMakeLists for iOS
         run: |
@@ -177,6 +193,7 @@ jobs:
         with:
           name: reVC-iOS-ipa
           path: reVC-iOS.ipa
+
 
 
 
