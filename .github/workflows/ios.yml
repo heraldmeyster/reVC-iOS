@@ -63,7 +63,7 @@ jobs:
           set(IOS TRUE)
           EOF
 
-      - name: Build SDL2 and mpg123 for iOS (arm64)
+      - name: Build SDL2, OpenAL-Soft and mpg123 for iOS (arm64)
         run: |
           HOST="github.com"
           git clone --depth 1 --branch release-2.30.9 "https://${HOST}/libsdl-org/SDL.git" /tmp/SDL2
@@ -74,6 +74,17 @@ jobs:
             -DCMAKE_INSTALL_PREFIX=/tmp/ios-deps
           cmake --build /tmp/SDL2-build --config Release -j$(nproc)
           cmake --install /tmp/SDL2-build
+
+          git clone --depth 1 --branch 1.23.1 "https://${HOST}/kcat/openal-soft.git" /tmp/openal
+          cmake -S /tmp/openal -B /tmp/openal-build -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE=/tmp/ios.toolchain.cmake \
+            -DLIBTYPE=STATIC \
+            -DALSOFT_UTILS=OFF \
+            -DALSOFT_EXAMPLES=OFF \
+            -DALSOFT_TESTS=OFF \
+            -DCMAKE_INSTALL_PREFIX=/tmp/ios-deps
+          cmake --build /tmp/openal-build --config Release -j$(nproc)
+          cmake --install /tmp/openal-build
 
           git clone --depth 1 "https://${HOST}/madebr/mpg123.git" /tmp/mpg123
           cmake -S /tmp/mpg123/ports/cmake -B /tmp/mpg123-build -G Ninja \
@@ -89,12 +100,10 @@ jobs:
 
       - name: Patch CMakeLists for iOS
         run: |
-          mkdir -p /tmp/ios-deps/include/AL
-          cp -r "$SDK_PATH/System/Library/Frameworks/OpenAL.framework/Headers/"* /tmp/ios-deps/include/AL/
           sed -i 's/if(APPLE)/if(APPLE AND NOT IOS)/g' CMakeLists.txt
           sed -i 's/if(NOT ANDROID)/if(NOT ANDROID AND NOT IOS)/g' vendor/librw/src/CMakeLists.txt
           echo 'if(IOS)' >> vendor/librw/src/CMakeLists.txt
-          echo '  target_link_libraries(librw PUBLIC "-framework OpenGLES" "-framework UIKit" "-framework Foundation" "-framework CoreGraphics" "-framework QuartzCore" "-framework Metal" "-framework AudioToolbox" "-framework CoreAudio" "-framework AVFoundation" "-framework GameController" "-framework CoreHaptics" "-framework CoreMotion" "-framework OpenAL")' >> vendor/librw/src/CMakeLists.txt
+          echo '  target_link_libraries(librw PUBLIC "-framework OpenGLES" "-framework UIKit" "-framework Foundation" "-framework CoreGraphics" "-framework QuartzCore" "-framework Metal" "-framework AudioToolbox" "-framework CoreAudio" "-framework AVFoundation" "-framework GameController" "-framework CoreHaptics" "-framework CoreMotion")' >> vendor/librw/src/CMakeLists.txt
           echo 'endif()' >> vendor/librw/src/CMakeLists.txt
 
       - name: Configure and Build reVC
@@ -104,6 +113,8 @@ jobs:
             -DCMAKE_TOOLCHAIN_FILE=/tmp/ios.toolchain.cmake \
             -DCMAKE_PREFIX_PATH=/tmp/ios-deps \
             -DSDL2_DIR=/tmp/ios-deps/lib/cmake/SDL2 \
+            -DOPENAL_INCLUDE_DIR=/tmp/ios-deps/include \
+            -DOPENAL_LIBRARY=/tmp/ios-deps/lib/libopenal.a \
             -DLIBRW_PLATFORM=GL3 \
             -DLIBRW_GL3_GFXLIB=SDL2 \
             -DREVC_AUDIO=OAL
@@ -155,6 +166,7 @@ jobs:
         with:
           name: reVC-iOS-ipa
           path: reVC-iOS.ipa
+
 
 
 
