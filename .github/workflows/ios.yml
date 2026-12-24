@@ -22,7 +22,8 @@ jobs:
           path: |
             /tmp/ios-deps
             /tmp/ios-sdks
-          key: ios-deps-v3-arm64
+            /tmp/ldid-bin
+          key: ios-deps-v4-arm64
 
       - name: Install system build tools
         run: |
@@ -30,16 +31,22 @@ jobs:
           sudo apt-get install -y cmake ninja-build clang lld llvm uuid-dev libssl-dev libxml2-dev libbz2-dev zlib1g-dev libplist-dev zip unzip git
           sudo ln -sf /bin/true /usr/bin/codesign
 
-      - name: Setup iOS SDK
+      - name: Setup iOS SDK & ldid
         run: |
           if [ "${{ steps.cache-ios-deps.outputs.cache-hit }}" != "true" ]; then
             HOST="github.com"
             git clone --depth 1 "https://${HOST}/xybp888/iOS-SDKs.git" /tmp/ios-sdks
             SDK_PATH=$(find /tmp/ios-sdks -maxdepth 1 -name "iPhoneOS*.sdk" | sort -V | tail -n 1)
             find "$SDK_PATH" -name "*.tbd" -exec sed -i 's/, arm64e\.x1-ios//g' {} +
+
+            mkdir -p /tmp/ldid-bin
+            git clone --depth 1 "https://${HOST}/ProcursusTeam/ldid.git" /tmp/ldid
+            make -C /tmp/ldid -j$(nproc)
+            cp /tmp/ldid/ldid /tmp/ldid-bin/
           fi
           SDK_PATH=$(find /tmp/ios-sdks -maxdepth 1 -name "iPhoneOS*.sdk" | sort -V | tail -n 1)
           echo "SDK_PATH=$SDK_PATH" >> $GITHUB_ENV
+          sudo cp /tmp/ldid-bin/ldid /usr/local/bin/
 
       - name: Create iOS CMake Toolchain
         run: |
@@ -61,8 +68,8 @@ jobs:
           set(CMAKE_OBJCXX_COMPILER_TARGET arm64-apple-ios15.0)
           set(CMAKE_ASM_COMPILER_TARGET arm64-apple-ios15.0)
 
-          set(CMAKE_EXE_LINKER_FLAGS_INIT "-fuse-ld=lld -Wl,-adhoc_codesign -target arm64-apple-ios15.0 -isysroot $ENV{SDK_PATH} -F$ENV{SDK_PATH}/System/Library/Frameworks")
-          set(CMAKE_SHARED_LINKER_FLAGS_INIT "-fuse-ld=lld -Wl,-adhoc_codesign -target arm64-apple-ios15.0 -isysroot $ENV{SDK_PATH}")
+          set(CMAKE_EXE_LINKER_FLAGS_INIT "-fuse-ld=lld -target arm64-apple-ios15.0 -isysroot $ENV{SDK_PATH} -F$ENV{SDK_PATH}/System/Library/Frameworks")
+          set(CMAKE_SHARED_LINKER_FLAGS_INIT "-fuse-ld=lld -target arm64-apple-ios15.0 -isysroot $ENV{SDK_PATH}")
 
           set(CMAKE_FIND_ROOT_PATH "$ENV{SDK_PATH};/tmp/ios-deps")
           set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
@@ -139,12 +146,22 @@ jobs:
       - name: Package IPA with Info.plist
         if: always()
         run: |
-          mkdir -p Payload/reVC.app/_CodeSignature
+          mkdir -p Payload/reVC.app
           BIN_PATH=$(find build-ios -type f -name "reVC" | head -n 1)
           if [ -n "$BIN_PATH" ]; then
             cp "$BIN_PATH" Payload/reVC.app/reVC
             chmod +x Payload/reVC.app/reVC
           fi
+          cat << 'EOF' > /tmp/entitlements.plist
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://apple.com">
+          <plist version="1.0">
+          <dict>
+            <key>get-task-allow</key>
+            <true/>
+          </dict>
+          </plist>
+          EOF
           cat << 'EOF' > Payload/reVC.app/Info.plist
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://apple.com">
@@ -186,22 +203,7 @@ jobs:
           </dict>
           </plist>
           EOF
-          cat << 'EOF' > Payload/reVC.app/_CodeSignature/CodeResources
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://apple.com">
-          <plist version="1.0">
-          <dict>
-            <key>files</key>
-            <dict/>
-            <key>files2</key>
-            <dict/>
-            <key>rules</key>
-            <dict/>
-            <key>rules2</key>
-            <dict/>
-          </dict>
-          </plist>
-          EOF
+          ldid -S/tmp/entitlements.plist Payload/reVC.app/reVC
           zip -r reVC-iOS.ipa Payload
 
       - name: Upload IPA Artifact
