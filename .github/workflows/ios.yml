@@ -77,9 +77,12 @@ jobs:
           cmake -S /tmp/mpg123/ports/cmake -B /tmp/mpg123-build -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE=/tmp/ios.toolchain.cmake \
             -DBUILD_SHARED_LIBS=OFF \
+            -DBUILD_PROGRAMS=OFF \
             -DCMAKE_INSTALL_PREFIX=/tmp/ios-deps
-          cmake --build /tmp/mpg123-build --config Release -j$(nproc)
-          cmake --install /tmp/mpg123-build
+          cmake --build /tmp/mpg123-build --target libmpg123 --config Release -j$(nproc)
+          mkdir -p /tmp/ios-deps/lib /tmp/ios-deps/include
+          cp /tmp/mpg123-build/src/libmpg123/libmpg123.a /tmp/ios-deps/lib/
+          cp /tmp/mpg123-build/src/libmpg123/mpg123.h /tmp/ios-deps/include/
 
       - name: Patch CMakeLists for iOS
         run: |
@@ -96,7 +99,6 @@ jobs:
             -DCMAKE_TOOLCHAIN_FILE=/tmp/ios.toolchain.cmake \
             -DCMAKE_PREFIX_PATH=/tmp/ios-deps \
             -DSDL2_DIR=/tmp/ios-deps/lib/cmake/SDL2 \
-            -Dmpg123_DIR=/tmp/ios-deps/lib/cmake/mpg123 \
             -DLIBRW_PLATFORM=GL3 \
             -DLIBRW_GL3_GFXLIB=SDL2 \
             -DREVC_AUDIO=OAL
@@ -148,6 +150,7 @@ jobs:
         with:
           name: reVC-iOS-ipa
           path: reVC-iOS.ipa
+
 
 
 
