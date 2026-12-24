@@ -20,11 +20,11 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Build SDL2 for iOS (arm64)
+      - name: Build SDL2 and mpg123 for iOS (arm64)
         run: |
           HOST="github.com"
-          REPO="libsdl-org/SDL.git"
-          git clone --depth 1 --branch release-2.30.9 "https://${HOST}/${REPO}" /tmp/SDL2
+          SDL_REPO="libsdl-org/SDL.git"
+          git clone --depth 1 --branch release-2.30.9 "https://${HOST}/${SDL_REPO}" /tmp/SDL2
           cmake -S /tmp/SDL2 -B /tmp/SDL2-build \
             -DCMAKE_SYSTEM_NAME=iOS \
             -DCMAKE_OSX_ARCHITECTURES=arm64 \
@@ -34,6 +34,17 @@ jobs:
             -DCMAKE_INSTALL_PREFIX=/tmp/ios-deps
           cmake --build /tmp/SDL2-build --config Release -j4
           cmake --install /tmp/SDL2-build
+
+          MPG_REPO="madebr/mpg123.git"
+          git clone --depth 1 --branch 1.32.6 "https://${HOST}/${MPG_REPO}" /tmp/mpg123
+          cmake -S /tmp/mpg123/ports/cmake -B /tmp/mpg123-build \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DCMAKE_INSTALL_PREFIX=/tmp/ios-deps
+          cmake --build /tmp/mpg123-build --config Release -j4
+          cmake --install /tmp/mpg123-build
 
       - name: Patch CMakeLists for iOS
         run: |
@@ -52,6 +63,7 @@ jobs:
             -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
             -DCMAKE_PREFIX_PATH=/tmp/ios-deps \
             -DSDL2_DIR=/tmp/ios-deps/lib/cmake/SDL2 \
+            -Dmpg123_DIR=/tmp/ios-deps/lib/cmake/mpg123 \
             -DLIBRW_PLATFORM=GL3 \
             -DLIBRW_GL3_GFXLIB=SDL2 \
             -DREVC_AUDIO=OAL
@@ -75,4 +87,5 @@ jobs:
         with:
           name: reVC-iOS-ipa-${{ matrix.os }}
           path: reVC-iOS.ipa
+
 
