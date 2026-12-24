@@ -87,9 +87,10 @@ jobs:
           cp /tmp/mpg123-build/src/libmpg123/libmpg123.a /tmp/ios-deps/lib/
           find /tmp/mpg123-build /tmp/mpg123 -name "mpg123.h" -exec cp {} /tmp/ios-deps/include/ \;
 
-
       - name: Patch CMakeLists for iOS
         run: |
+          mkdir -p /tmp/ios-deps/include/AL
+          cp -r "$SDK_PATH/System/Library/Frameworks/OpenAL.framework/Headers/"* /tmp/ios-deps/include/AL/
           sed -i 's/if(APPLE)/if(APPLE AND NOT IOS)/g' CMakeLists.txt
           sed -i 's/if(NOT ANDROID)/if(NOT ANDROID AND NOT IOS)/g' vendor/librw/src/CMakeLists.txt
           echo 'if(IOS)' >> vendor/librw/src/CMakeLists.txt
@@ -154,6 +155,7 @@ jobs:
         with:
           name: reVC-iOS-ipa
           path: reVC-iOS.ipa
+
 
 
 
