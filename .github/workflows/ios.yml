@@ -67,7 +67,7 @@ jobs:
           set(CMAKE_OBJCXX_COMPILER_TARGET arm64-apple-ios15.0)
           set(CMAKE_ASM_COMPILER_TARGET arm64-apple-ios15.0)
 
-          set(CMAKE_EXE_LINKER_FLAGS_INIT "-fuse-ld=lld -target arm64-apple-ios15.0 -isysroot $ENV{SDK_PATH} -F$ENV{SDK_PATH}/System/Library/Frameworks")
+          set(CMAKE_EXE_LINKER_FLAGS_INIT "-fuse-ld=lld -target arm64-apple-ios15.0 -isysroot $ENV{SDK_PATH} -F$ENV{SDK_PATH}/System/Library/Frameworks /tmp/ios-deps/lib/libSDL2main.a")
           set(CMAKE_SHARED_LINKER_FLAGS_INIT "-fuse-ld=lld -target arm64-apple-ios15.0 -isysroot $ENV{SDK_PATH}")
 
           set(CMAKE_FIND_ROOT_PATH "$ENV{SDK_PATH};/tmp/ios-deps")
@@ -116,8 +116,10 @@ jobs:
 
       - name: Patch CMakeLists and iOS headers
         run: |
-          sed -i 's|#include <sys/sysinfo.h>|#include <sys/sysctl.h>\n#include <mach/mach.h>|g' src/skel/sdl2/sdl2.cpp
+          sed -i 's|#include <sys/sysinfo.h>|#include <SDL.h>\n#include <unistd.h>\n#include <sys/sysctl.h>\n#include <mach/mach.h>|g' src/skel/sdl2/sdl2.cpp
           sed -i 's|return GetMacOSUserFilesFolder();|static char szUserFiles[256]; strcpy(szUserFiles, "userfiles"); _psCreateFolder(szUserFiles); return szUserFiles;|g' src/skel/sdl2/sdl2.cpp
+          sed -i 's|int main(int argc, char \*argv\[\])|int SDL_main(int argc, char *argv[])|g' src/skel/sdl2/sdl2.cpp
+          sed -i 's|CFileMgr::Initialise();|char docDir[1024]; const char* home = getenv("HOME"); if(home) { snprintf(docDir, sizeof(docDir), "%s/Documents", home); chdir(docDir); } CFileMgr::Initialise();|g' src/skel/sdl2/sdl2.cpp
           sed -i 's/if(APPLE)/if(APPLE AND NOT IOS)/g' CMakeLists.txt
           sed -i 's/if(NOT ANDROID)/if(NOT ANDROID AND NOT IOS)/g' vendor/librw/src/CMakeLists.txt
           echo 'if(IOS)' >> vendor/librw/src/CMakeLists.txt
@@ -194,6 +196,7 @@ jobs:
         with:
           name: reVC-iOS-ipa
           path: reVC-iOS.ipa
+
 
 
 
