@@ -19,19 +19,16 @@ jobs:
       - name: Install system build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build clang lld llvm uuid-dev libssl-dev libxml2-dev libbz2-dev zlib1g-dev zip unzip git
+          sudo apt-get install -y cmake ninja-build clang lld llvm uuid-dev libssl-dev libxml2-dev libbz2-dev zlib1g-dev libplist-dev zip unzip git
 
       - name: Setup iOS SDK & ldid
         run: |
           mkdir -p /tmp/ios-toolchain
           HOST="github.com"
-          SDK_REPO="phracker/MacOSX-SDKs"
-          # Скачиваем проверенный iPhoneOS SDK для кросс-компиляции
           git clone --depth 1 "https://${HOST}/xybp888/iOS-SDKs.git" /tmp/ios-sdks
           SDK_PATH=$(find /tmp/ios-sdks -maxdepth 1 -name "iPhoneOS*.sdk" | sort -V | tail -n 1)
           echo "SDK_PATH=$SDK_PATH" >> $GITHUB_ENV
 
-          # Собираем ldid для подписи Mach-O бинарника под iOS
           git clone --depth 1 "https://${HOST}/ProcursusTeam/ldid.git" /tmp/ldid
           make -C /tmp/ldid -j$(nproc)
           sudo cp /tmp/ldid/ldid /usr/local/bin/
@@ -147,6 +144,7 @@ jobs:
         with:
           name: reVC-iOS-ipa
           path: reVC-iOS.ipa
+
 
 
 
