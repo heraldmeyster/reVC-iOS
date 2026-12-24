@@ -1,5 +1,5 @@
 
-name: Build reVC for iOS
+name: Build reVC for iOS (Fast Linux Cross-Compile)
 
 on:
   push:
@@ -8,7 +8,7 @@ on:
 
 jobs:
   build-ios:
-    runs-on: macos-15-intel
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
@@ -16,36 +16,74 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Install system build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build clang lld llvm uuid-dev libssl-dev libxml2-dev libbz2-dev zlib1g-dev zip unzip git
+
+      - name: Setup iOS SDK & ldid
+        run: |
+          mkdir -p /tmp/ios-toolchain
+          HOST="github.com"
+          SDK_REPO="phracker/MacOSX-SDKs"
+          # Скачиваем проверенный iPhoneOS SDK для кросс-компиляции
+          git clone --depth 1 "https://${HOST}/xybp888/iOS-SDKs.git" /tmp/ios-sdks
+          SDK_PATH=$(find /tmp/ios-sdks -maxdepth 1 -name "iPhoneOS*.sdk" | sort -V | tail -n 1)
+          echo "SDK_PATH=$SDK_PATH" >> $GITHUB_ENV
+
+          # Собираем ldid для подписи Mach-O бинарника под iOS
+          git clone --depth 1 "https://${HOST}/ProcursusTeam/ldid.git" /tmp/ldid
+          make -C /tmp/ldid -j$(nproc)
+          sudo cp /tmp/ldid/ldid /usr/local/bin/
+
+      - name: Create iOS CMake Toolchain
+        run: |
+          cat << 'EOF' > /tmp/ios.toolchain.cmake
+          set(CMAKE_SYSTEM_NAME iOS)
+          set(CMAKE_SYSTEM_PROCESSOR arm64)
+          set(CMAKE_OSX_ARCHITECTURES arm64)
+          set(CMAKE_OSX_SYSROOT "$ENV{SDK_PATH}")
+          set(CMAKE_OSX_DEPLOYMENT_TARGET "15.0")
+
+          set(CMAKE_C_COMPILER clang)
+          set(CMAKE_CXX_COMPILER clang++)
+          set(CMAKE_C_COMPILER_TARGET arm64-apple-ios15.0)
+          set(CMAKE_CXX_COMPILER_TARGET arm64-apple-ios15.0)
+
+          set(CMAKE_EXE_LINKER_FLAGS_INIT "-fuse-ld=lld -target arm64-apple-ios15.0 -isysroot $ENV{SDK_PATH} -F$ENV{SDK_PATH}/System/Library/Frameworks")
+          set(CMAKE_SHARED_LINKER_FLAGS_INIT "-fuse-ld=lld -target arm64-apple-ios15.0 -isysroot $ENV{SDK_PATH}")
+
+          set(CMAKE_FIND_ROOT_PATH "$ENV{SDK_PATH};/tmp/ios-deps")
+          set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+          set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+          set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+          set(IOS TRUE)
+          EOF
+
       - name: Build SDL2 and mpg123 for iOS (arm64)
         run: |
           HOST="github.com"
-          SDL_REPO="libsdl-org/SDL.git"
-          git clone --depth 1 --branch release-2.30.9 "https://${HOST}/${SDL_REPO}" /tmp/SDL2
-          cmake -S /tmp/SDL2 -B /tmp/SDL2-build \
-            -DCMAKE_SYSTEM_NAME=iOS \
-            -DCMAKE_OSX_ARCHITECTURES=arm64 \
-            -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
+          git clone --depth 1 --branch release-2.30.9 "https://${HOST}/libsdl-org/SDL.git" /tmp/SDL2
+          cmake -S /tmp/SDL2 -B /tmp/SDL2-build -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE=/tmp/ios.toolchain.cmake \
             -DSDL_SHARED=OFF \
             -DSDL_STATIC=ON \
             -DCMAKE_INSTALL_PREFIX=/tmp/ios-deps
-          cmake --build /tmp/SDL2-build --config Release -j4
+          cmake --build /tmp/SDL2-build --config Release -j$(nproc)
           cmake --install /tmp/SDL2-build
 
-          MPG_REPO="madebr/mpg123.git"
-          git clone --depth 1 --branch 1.32.6 "https://${HOST}/${MPG_REPO}" /tmp/mpg123
-          cmake -S /tmp/mpg123/ports/cmake -B /tmp/mpg123-build \
-            -DCMAKE_SYSTEM_NAME=iOS \
-            -DCMAKE_OSX_ARCHITECTURES=arm64 \
-            -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
+          git clone --depth 1 --branch 1.32.6 "https://${HOST}/madebr/mpg123.git" /tmp/mpg123
+          cmake -S /tmp/mpg123/ports/cmake -B /tmp/mpg123-build -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE=/tmp/ios.toolchain.cmake \
             -DBUILD_SHARED_LIBS=OFF \
             -DCMAKE_INSTALL_PREFIX=/tmp/ios-deps
-          cmake --build /tmp/mpg123-build --config Release -j4
+          cmake --build /tmp/mpg123-build --config Release -j$(nproc)
           cmake --install /tmp/mpg123-build
 
       - name: Patch CMakeLists for iOS
         run: |
-          sed -i '' 's/if(APPLE)/if(APPLE AND NOT IOS)/g' CMakeLists.txt
-          sed -i '' 's/if(NOT ANDROID)/if(NOT ANDROID AND NOT IOS)/g' vendor/librw/src/CMakeLists.txt
+          sed -i 's/if(APPLE)/if(APPLE AND NOT IOS)/g' CMakeLists.txt
+          sed -i 's/if(NOT ANDROID)/if(NOT ANDROID AND NOT IOS)/g' vendor/librw/src/CMakeLists.txt
           echo 'if(IOS)' >> vendor/librw/src/CMakeLists.txt
           echo '  target_link_libraries(librw PUBLIC "-framework OpenGLES" "-framework UIKit" "-framework Foundation" "-framework CoreGraphics" "-framework QuartzCore" "-framework Metal" "-framework AudioToolbox" "-framework CoreAudio" "-framework AVFoundation" "-framework GameController" "-framework CoreHaptics" "-framework CoreMotion" "-framework OpenAL")' >> vendor/librw/src/CMakeLists.txt
           echo 'endif()' >> vendor/librw/src/CMakeLists.txt
@@ -53,35 +91,62 @@ jobs:
       - name: Configure and Build reVC
         run: |
           mkdir build-ios && cd build-ios
-          cmake .. \
-            -DCMAKE_SYSTEM_NAME=iOS \
-            -DCMAKE_OSX_ARCHITECTURES=arm64 \
-            -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
+          cmake .. -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE=/tmp/ios.toolchain.cmake \
             -DCMAKE_PREFIX_PATH=/tmp/ios-deps \
             -DSDL2_DIR=/tmp/ios-deps/lib/cmake/SDL2 \
             -Dmpg123_DIR=/tmp/ios-deps/lib/cmake/mpg123 \
             -DLIBRW_PLATFORM=GL3 \
             -DLIBRW_GL3_GFXLIB=SDL2 \
             -DREVC_AUDIO=OAL
-          cmake --build . --config Release -j4
+          cmake --build . --config Release -j$(nproc)
 
-      - name: Package IPA
+      - name: Package IPA with Info.plist
         if: always()
         run: |
-          mkdir -p Payload
-          if [ -d "build-ios/src/reVC.app" ]; then
-            cp -r build-ios/src/reVC.app Payload/
-          elif [ -f "build-ios/src/reVC" ]; then
-            mkdir -p Payload/reVC.app
-            cp build-ios/src/reVC Payload/reVC.app/
+          mkdir -p Payload/reVC.app
+          BIN_PATH=$(find build-ios -type f -name "reVC" | head -n 1)
+          if [ -n "$BIN_PATH" ]; then
+            cp "$BIN_PATH" Payload/reVC.app/reVC
+            chmod +x Payload/reVC.app/reVC
+            ldid -S Payload/reVC.app/reVC
           fi
+          cat << 'EOF' > Payload/reVC.app/Info.plist
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://apple.com">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleExecutable</key>
+            <string>reVC</string>
+            <key>CFBundleIdentifier</key>
+            <string>com.fet1sov.revc</string>
+            <key>CFBundleName</key>
+            <string>reVC</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>CFBundleShortVersionString</key>
+            <string>1.0</string>
+            <key>CFBundleVersion</key>
+            <string>1</string>
+            <key>LSRequiresIPhoneOS</key>
+            <true/>
+            <key>UIFileSharingEnabled</key>
+            <true/>
+            <key>LSSupportsOpeningDocumentsInPlace</key>
+            <true/>
+            <key>MinimumOSVersion</key>
+            <string>15.0</string>
+          </dict>
+          </plist>
+          EOF
           zip -r reVC-iOS.ipa Payload
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: reVC-iOS-ipa-${{ matrix.os }}
+          name: reVC-iOS-ipa
           path: reVC-iOS.ipa
+
 
 
