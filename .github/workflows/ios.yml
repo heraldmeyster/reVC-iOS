@@ -85,7 +85,7 @@ jobs:
           cmake --build /tmp/mpg123-build --target libmpg123 --config Release -j$(nproc)
           mkdir -p /tmp/ios-deps/lib /tmp/ios-deps/include
           cp /tmp/mpg123-build/src/libmpg123/libmpg123.a /tmp/ios-deps/lib/
-          cp /tmp/mpg123-build/src/libmpg123/mpg123.h /tmp/ios-deps/include/
+          cp /tmp/mpg123-build/src/include/mpg123.h /tmp/ios-deps/include/
 
       - name: Patch CMakeLists for iOS
         run: |
