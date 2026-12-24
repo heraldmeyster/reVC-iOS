@@ -46,10 +46,12 @@ jobs:
           set(CMAKE_CXX_COMPILER clang++)
           set(CMAKE_OBJC_COMPILER clang)
           set(CMAKE_OBJCXX_COMPILER clang++)
+          set(CMAKE_ASM_COMPILER clang)
           set(CMAKE_C_COMPILER_TARGET arm64-apple-ios15.0)
           set(CMAKE_CXX_COMPILER_TARGET arm64-apple-ios15.0)
           set(CMAKE_OBJC_COMPILER_TARGET arm64-apple-ios15.0)
           set(CMAKE_OBJCXX_COMPILER_TARGET arm64-apple-ios15.0)
+          set(CMAKE_ASM_COMPILER_TARGET arm64-apple-ios15.0)
 
           set(CMAKE_EXE_LINKER_FLAGS_INIT "-fuse-ld=lld -target arm64-apple-ios15.0 -isysroot $ENV{SDK_PATH} -F$ENV{SDK_PATH}/System/Library/Frameworks")
           set(CMAKE_SHARED_LINKER_FLAGS_INIT "-fuse-ld=lld -target arm64-apple-ios15.0 -isysroot $ENV{SDK_PATH}")
@@ -78,6 +80,7 @@ jobs:
             -DCMAKE_TOOLCHAIN_FILE=/tmp/ios.toolchain.cmake \
             -DBUILD_SHARED_LIBS=OFF \
             -DBUILD_PROGRAMS=OFF \
+            -DNO_ASSEMBLY=ON \
             -DCMAKE_INSTALL_PREFIX=/tmp/ios-deps
           cmake --build /tmp/mpg123-build --target libmpg123 --config Release -j$(nproc)
           mkdir -p /tmp/ios-deps/lib /tmp/ios-deps/include
@@ -150,6 +153,7 @@ jobs:
         with:
           name: reVC-iOS-ipa
           path: reVC-iOS.ipa
+
 
 
 
