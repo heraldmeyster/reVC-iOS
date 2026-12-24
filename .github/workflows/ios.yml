@@ -61,8 +61,8 @@ jobs:
           set(CMAKE_OBJCXX_COMPILER_TARGET arm64-apple-ios15.0)
           set(CMAKE_ASM_COMPILER_TARGET arm64-apple-ios15.0)
 
-          set(CMAKE_EXE_LINKER_FLAGS_INIT "-fuse-ld=lld -target arm64-apple-ios15.0 -isysroot $ENV{SDK_PATH} -F$ENV{SDK_PATH}/System/Library/Frameworks")
-          set(CMAKE_SHARED_LINKER_FLAGS_INIT "-fuse-ld=lld -target arm64-apple-ios15.0 -isysroot $ENV{SDK_PATH}")
+          set(CMAKE_EXE_LINKER_FLAGS_INIT "-fuse-ld=lld -Wl,-adhoc_codesign -target arm64-apple-ios15.0 -isysroot $ENV{SDK_PATH} -F$ENV{SDK_PATH}/System/Library/Frameworks")
+          set(CMAKE_SHARED_LINKER_FLAGS_INIT "-fuse-ld=lld -Wl,-adhoc_codesign -target arm64-apple-ios15.0 -isysroot $ENV{SDK_PATH}")
 
           set(CMAKE_FIND_ROOT_PATH "$ENV{SDK_PATH};/tmp/ios-deps")
           set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
@@ -194,6 +194,7 @@ jobs:
         with:
           name: reVC-iOS-ipa
           path: reVC-iOS.ipa
+
 
 
 
