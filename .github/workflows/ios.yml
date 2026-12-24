@@ -1,3 +1,4 @@
+
 name: Build reVC for iOS
 
 on:
@@ -15,32 +16,29 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Install build tools
-        run: |
-          brew install cmake ninja
-
       - name: Build SDL2 for iOS (arm64)
         run: |
-          git clone --depth 1 --branch release-2.30.9 https://github.com /tmp/SDL2
-          cmake -S /tmp/SDL2 -B /tmp/SDL2-build -G Ninja \
+          HOST="github.com"
+          REPO="libsdl-org/SDL.git"
+          git clone --depth 1 --branch release-2.30.9 "https://${HOST}/${REPO}" /tmp/SDL2
+          cmake -S /tmp/SDL2 -B /tmp/SDL2-build \
             -DCMAKE_SYSTEM_NAME=iOS \
             -DCMAKE_OSX_ARCHITECTURES=arm64 \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
             -DSDL_SHARED=OFF \
             -DSDL_STATIC=ON \
             -DCMAKE_INSTALL_PREFIX=/tmp/ios-deps
-          cmake --build /tmp/SDL2-build --config Release
+          cmake --build /tmp/SDL2-build --config Release -j4
           cmake --install /tmp/SDL2-build
 
       - name: Patch CMakeLists for iOS
         run: |
-          # Отключаем поиск macOS Homebrew dylibs для iOS
           sed -i '' 's/if(APPLE)/if(APPLE AND NOT IOS)/g' CMakeLists.txt
 
       - name: Configure and Build reVC
         run: |
           mkdir build-ios && cd build-ios
-          cmake .. -G Ninja \
+          cmake .. \
             -DCMAKE_SYSTEM_NAME=iOS \
             -DCMAKE_OSX_ARCHITECTURES=arm64 \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
@@ -48,7 +46,7 @@ jobs:
             -DLIBRW_PLATFORM=GL3 \
             -DLIBRW_GL3_GFXLIB=SDL2 \
             -DREVC_AUDIO=OAL
-          cmake --build . --config Release
+          cmake --build . --config Release -j4
 
       - name: Package IPA
         if: always()
@@ -68,4 +66,3 @@ jobs:
         with:
           name: reVC-iOS-ipa
           path: reVC-iOS.ipa
-
