@@ -115,8 +115,9 @@ jobs:
           cp /tmp/mpg123-build/src/libmpg123/libmpg123.a /tmp/ios-deps/lib/
           find /tmp/mpg123-build /tmp/mpg123 -name "*123.h" -exec cp {} /tmp/ios-deps/include/ \;
 
-      - name: Patch CMakeLists for iOS
+      - name: Patch CMakeLists and iOS headers
         run: |
+          sed -i 's|#include <sys/sysinfo.h>|struct sysinfo { unsigned long totalram; unsigned long freeram; unsigned int mem_unit; }; static inline int sysinfo(struct sysinfo *i) { i->totalram = 4ULL*1024*1024*1024; i->freeram = 1024ULL*1024*1024; i->mem_unit = 1; return 0; }|g' src/skel/sdl2/sdl2.cpp
           sed -i 's/if(APPLE)/if(APPLE AND NOT IOS)/g' CMakeLists.txt
           sed -i 's/if(NOT ANDROID)/if(NOT ANDROID AND NOT IOS)/g' vendor/librw/src/CMakeLists.txt
           echo 'if(IOS)' >> vendor/librw/src/CMakeLists.txt
