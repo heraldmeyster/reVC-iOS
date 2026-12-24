@@ -139,7 +139,7 @@ jobs:
       - name: Package IPA with Info.plist
         if: always()
         run: |
-          mkdir -p Payload/reVC.app
+          mkdir -p Payload/reVC.app/_CodeSignature
           BIN_PATH=$(find build-ios -type f -name "reVC" | head -n 1)
           if [ -n "$BIN_PATH" ]; then
             cp "$BIN_PATH" Payload/reVC.app/reVC
@@ -183,6 +183,22 @@ jobs:
             </array>
             <key>MinimumOSVersion</key>
             <string>15.0</string>
+          </dict>
+          </plist>
+          EOF
+          cat << 'EOF' > Payload/reVC.app/_CodeSignature/CodeResources
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://apple.com">
+          <plist version="1.0">
+          <dict>
+            <key>files</key>
+            <dict/>
+            <key>files2</key>
+            <dict/>
+            <key>rules</key>
+            <dict/>
+            <key>rules2</key>
+            <dict/>
           </dict>
           </plist>
           EOF
