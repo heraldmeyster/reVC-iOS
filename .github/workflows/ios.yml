@@ -23,10 +23,11 @@ jobs:
 
       - name: Setup iOS SDK & ldid
         run: |
-          mkdir -p /tmp/ios-toolchain
           HOST="github.com"
           git clone --depth 1 "https://${HOST}/xybp888/iOS-SDKs.git" /tmp/ios-sdks
           SDK_PATH=$(find /tmp/ios-sdks -maxdepth 1 -name "iPhoneOS*.sdk" | sort -V | tail -n 1)
+          # Убираем неизвестную для lld архитектуру arm64e.x1-ios из .tbd файлов
+          find "$SDK_PATH" -name "*.tbd" -exec sed -i 's/, arm64e\.x1-ios//g' {} +
           echo "SDK_PATH=$SDK_PATH" >> $GITHUB_ENV
 
           git clone --depth 1 "https://${HOST}/ProcursusTeam/ldid.git" /tmp/ldid
