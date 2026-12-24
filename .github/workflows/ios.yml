@@ -23,7 +23,7 @@ jobs:
             /tmp/ios-deps
             /tmp/ios-sdks
             /tmp/ldid-bin
-          key: ios-deps-v1-arm64
+          key: ios-deps-v2-arm64
 
       - name: Install system build tools
         run: |
@@ -67,7 +67,7 @@ jobs:
           set(CMAKE_OBJCXX_COMPILER_TARGET arm64-apple-ios15.0)
           set(CMAKE_ASM_COMPILER_TARGET arm64-apple-ios15.0)
 
-          set(CMAKE_EXE_LINKER_FLAGS_INIT "-fuse-ld=lld -target arm64-apple-ios15.0 -isysroot $ENV{SDK_PATH} -F$ENV{SDK_PATH}/System/Library/Frameworks /tmp/ios-deps/lib/libSDL2main.a")
+          set(CMAKE_EXE_LINKER_FLAGS_INIT "-fuse-ld=lld -target arm64-apple-ios15.0 -isysroot $ENV{SDK_PATH} -F$ENV{SDK_PATH}/System/Library/Frameworks")
           set(CMAKE_SHARED_LINKER_FLAGS_INIT "-fuse-ld=lld -target arm64-apple-ios15.0 -isysroot $ENV{SDK_PATH}")
 
           set(CMAKE_FIND_ROOT_PATH "$ENV{SDK_PATH};/tmp/ios-deps")
@@ -136,6 +136,7 @@ jobs:
             -DSDL2_DIR=/tmp/ios-deps/lib/cmake/SDL2 \
             -DOPENAL_INCLUDE_DIR=/tmp/ios-deps/include \
             -DOPENAL_LIBRARY=/tmp/ios-deps/lib/libopenal.a \
+            -DCMAKE_EXE_LINKER_FLAGS="/tmp/ios-deps/lib/libSDL2main.a" \
             -DLIBRW_PLATFORM=GL3 \
             -DLIBRW_GL3_GFXLIB=SDL2 \
             -DREVC_AUDIO=OAL
@@ -196,6 +197,7 @@ jobs:
         with:
           name: reVC-iOS-ipa
           path: reVC-iOS.ipa
+
 
 
 
