@@ -73,7 +73,7 @@ jobs:
           cmake --build /tmp/SDL2-build --config Release -j$(nproc)
           cmake --install /tmp/SDL2-build
 
-          git clone --depth 1 --branch 1.32.6 "https://${HOST}/madebr/mpg123.git" /tmp/mpg123
+          git clone --depth 1 "https://${HOST}/madebr/mpg123.git" /tmp/mpg123
           cmake -S /tmp/mpg123/ports/cmake -B /tmp/mpg123-build -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE=/tmp/ios.toolchain.cmake \
             -DBUILD_SHARED_LIBS=OFF \
