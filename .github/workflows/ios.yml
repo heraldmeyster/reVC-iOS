@@ -27,7 +27,7 @@ jobs:
       - name: Install system build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build clang lld llvm uuid-dev libssl-dev libxml2-dev libbz2-dev zlib1g-dev libplist-dev zip unzip git g++
+          sudo apt-get install -y cmake ninja-build clang lld llvm uuid-dev libssl-dev libxml2-dev libbz2-dev zlib1g-dev libplist-dev zip unzip git g++ make
 
       - name: Setup iOS SDK and zsign
         run: |
@@ -39,7 +39,8 @@ jobs:
 
             mkdir -p /tmp/ios-deps/bin
             git clone --depth 1 "https://${HOST}/zhlynn/zsign.git" /tmp/zsign
-            g++ /tmp/zsign/*.cpp /tmp/zsign/common/*.cpp -lcrypto -O3 -std=c++11 -o /tmp/ios-deps/bin/zsign
+            make -C /tmp/zsign/build/linux -j$(nproc)
+            cp $(find /tmp/zsign -type f -executable -name "zsign" | head -n 1) /tmp/ios-deps/bin/zsign
           fi
           SDK_PATH=$(find /tmp/ios-sdks -maxdepth 1 -name "iPhoneOS*.sdk" | sort -V | tail -n 1)
           echo "SDK_PATH=$SDK_PATH" >> $GITHUB_ENV
