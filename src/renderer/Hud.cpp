@@ -404,6 +404,38 @@ void CHud::Draw()
 		if (CrossHairHidesHud)
 			return;
 
+
+				/*
+			Caesar Reverse Watermark & Binary HUD
+		*/
+		if (FrontEndMenuManager.m_PrefsShowHud) {
+			wchar sCaesar[32];
+			CFont::SetPropOn();
+			CFont::SetBackgroundOff();
+			CFont::SetScale(SCREEN_SCALE_X(0.45f), SCREEN_SCALE_Y(0.85f));
+			CFont::SetCentreOff();
+			CFont::SetRightJustifyOff();
+			CFont::SetJustifyOff();
+			CFont::SetBackGroundOnlyTextOff();
+			CFont::SetFontStyle(FONT_STANDARD);
+			CFont::SetDropShadowPosition(1);
+			CFont::SetDropColor(CRGBA(0, 0, 0, 220));
+			CFont::SetColor(CRGBA(255, 102, 0, 230));
+			AsciiToUnicode("by caesar reverse", sCaesar);
+			CFont::PrintString(SCREEN_SCALE_X(14.0f), SCREEN_SCALE_Y(10.0f), sCaesar);
+
+			// Двоичный код "caesar" (ASCII) над балансом
+			CFont::SetPropOff();
+			CFont::SetScale(SCREEN_SCALE_X(0.28f), SCREEN_SCALE_Y(0.50f));
+			CFont::SetRightJustifyOn();
+			CFont::SetRightJustifyWrap(0.0f);
+			CFont::SetColor(CRGBA(255, 102, 0, 210));
+			AsciiToUnicode("01100011 01100001 01100101", sCaesar);
+			CFont::PrintString(SCREEN_SCALE_FROM_RIGHT(110.0f), SCREEN_SCALE_Y(22.0f), sCaesar);
+			AsciiToUnicode("01110011 01100001 01110010", sCaesar);
+			CFont::PrintString(SCREEN_SCALE_FROM_RIGHT(110.0f), SCREEN_SCALE_Y(31.0f), sCaesar);
+		}
+
 		/*
 			DrawMoneyCounter
 		*/
