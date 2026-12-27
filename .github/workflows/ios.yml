@@ -1,4 +1,4 @@
-name: Build reVC for iOS
+name: Build reVC for iOS (macOS Native)
 on:
   push:
     branches: [ "miami", "master", "main" ]
@@ -6,7 +6,7 @@ on:
 
 jobs:
   build-ios:
-    runs-on: ubuntu-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -15,30 +15,13 @@ jobs:
       - id: cache
         uses: actions/cache@v4
         with:
-          path: |
-            /tmp/ios-deps
-            /tmp/ios-sdks
-          key: ios-deps-v6-arm64
+          path: /tmp/ios-deps
+          key: macos-ios-deps-v1
 
-      - name: Install tools
+      - name: Setup SDK and tools
         run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake ninja-build clang lld llvm uuid-dev libssl-dev libxml2-dev libbz2-dev zlib1g-dev libplist-dev zip unzip git g++ make python3
-          sudo ln -sf /bin/true /usr/bin/codesign
-
-      - name: Setup SDK and zsign
-        run: |
-          if [ "${{ steps.cache.outputs.cache-hit }}" != "true" ]; then
-            H="github.com"
-            git clone --depth 1 "https://$H/xybp888/iOS-SDKs.git" /tmp/ios-sdks
-            SDK=$(find /tmp/ios-sdks -maxdepth 1 -name "iPhoneOS*.sdk" | sort -V | tail -n 1)
-            find "$SDK" -name "*.tbd" -exec sed -i 's/, arm64e\.x1-ios//g' {} +
-            mkdir -p /tmp/ios-deps/bin
-            git clone --depth 1 "https://$H/zhlynn/zsign.git" /tmp/zsign
-            make -C /tmp/zsign/build/linux -j$(nproc)
-            cp $(find /tmp/zsign -type f -executable -name "zsign" | head -n 1) /tmp/ios-deps/bin/zsign
-          fi
-          SDK=$(find /tmp/ios-sdks -maxdepth 1 -name "iPhoneOS*.sdk" | sort -V | tail -n 1)
+          brew install ninja cmake
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
           echo "SDK_PATH=$SDK" >> $GITHUB_ENV
 
       - name: Create toolchain
@@ -49,18 +32,7 @@ jobs:
           set(CMAKE_OSX_ARCHITECTURES arm64)
           set(CMAKE_OSX_SYSROOT "$ENV{SDK_PATH}")
           set(CMAKE_OSX_DEPLOYMENT_TARGET "15.0")
-          set(CMAKE_C_COMPILER clang)
-          set(CMAKE_CXX_COMPILER clang++)
-          set(CMAKE_OBJC_COMPILER clang)
-          set(CMAKE_OBJCXX_COMPILER clang++)
-          set(CMAKE_ASM_COMPILER clang)
-          set(CMAKE_C_COMPILER_TARGET arm64-apple-ios15.0)
-          set(CMAKE_CXX_COMPILER_TARGET arm64-apple-ios15.0)
-          set(CMAKE_OBJC_COMPILER_TARGET arm64-apple-ios15.0)
-          set(CMAKE_OBJCXX_COMPILER_TARGET arm64-apple-ios15.0)
-          set(CMAKE_ASM_COMPILER_TARGET arm64-apple-ios15.0)
-          set(CMAKE_EXE_LINKER_FLAGS_INIT "-fuse-ld=lld -target arm64-apple-ios15.0 -isysroot $ENV{SDK_PATH} -F$ENV{SDK_PATH}/System/Library/Frameworks")
-          set(CMAKE_SHARED_LINKER_FLAGS_INIT "-fuse-ld=lld -target arm64-apple-ios15.0 -isysroot $ENV{SDK_PATH}")
+          set(CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED NO)
           set(CMAKE_FIND_ROOT_PATH "$ENV{SDK_PATH};/tmp/ios-deps")
           set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
           set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
@@ -74,27 +46,27 @@ jobs:
           H="github.com"
           git clone --depth 1 --branch release-2.30.9 "https://$H/libsdl-org/SDL.git" /tmp/SDL2
           cmake -S /tmp/SDL2 -B /tmp/SDL2-b -G Ninja -DCMAKE_TOOLCHAIN_FILE=/tmp/ios.toolchain.cmake -DSDL_SHARED=OFF -DSDL_STATIC=ON -DCMAKE_INSTALL_PREFIX=/tmp/ios-deps
-          cmake --build /tmp/SDL2-b -j$(nproc) && cmake --install /tmp/SDL2-b
+          cmake --build /tmp/SDL2-b -j$(sysctl -n hw.ncpu) && cmake --install /tmp/SDL2-b
 
           git clone --depth 1 --branch 1.23.1 "https://$H/kcat/openal-soft.git" /tmp/oal
           cmake -S /tmp/oal -B /tmp/oal-b -G Ninja -DCMAKE_TOOLCHAIN_FILE=/tmp/ios.toolchain.cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DLIBTYPE=STATIC -DALSOFT_UTILS=OFF -DALSOFT_EXAMPLES=OFF -DALSOFT_TESTS=OFF -DCMAKE_INSTALL_PREFIX=/tmp/ios-deps
-          cmake --build /tmp/oal-b -j$(nproc) && cmake --install /tmp/oal-b
+          cmake --build /tmp/oal-b -j$(sysctl -n hw.ncpu) && cmake --install /tmp/oal-b
 
           git clone --depth 1 "https://$H/madebr/mpg123.git" /tmp/mpg
           cmake -S /tmp/mpg/ports/cmake -B /tmp/mpg-b -G Ninja -DCMAKE_TOOLCHAIN_FILE=/tmp/ios.toolchain.cmake -DBUILD_SHARED_LIBS=OFF -DBUILD_PROGRAMS=OFF -DNO_ASSEMBLY=ON -DCMAKE_INSTALL_PREFIX=/tmp/ios-deps
-          cmake --build /tmp/mpg-b --target libmpg123 -j$(nproc)
+          cmake --build /tmp/mpg-b --target libmpg123 -j$(sysctl -n hw.ncpu)
           mkdir -p /tmp/ios-deps/lib /tmp/ios-deps/include
           cp /tmp/mpg-b/src/libmpg123/libmpg123.a /tmp/ios-deps/lib/
           find /tmp/mpg-b /tmp/mpg -name "*123.h" -exec cp {} /tmp/ios-deps/include/ \;
 
       - name: Patch sources
         run: |
-          sed -i 's|#include <sys/sysinfo.h>|#include <SDL.h>\n#include <unistd.h>\n#include <sys/sysctl.h>\n#include <mach/mach.h>|g' src/skel/sdl2/sdl2.cpp
-          sed -i 's|return GetMacOSUserFilesFolder();|static char szUserFiles[256]; strcpy(szUserFiles, "userfiles"); _psCreateFolder(szUserFiles); return szUserFiles;|g' src/skel/sdl2/sdl2.cpp
-          sed -i 's|int main(int argc, char \*argv\[\])|int SDL_main(int argc, char *argv[])|g' src/skel/sdl2/sdl2.cpp
-          sed -i 's|CFileMgr::Initialise();|char docDir[1024]; const char* home = getenv("HOME"); if(home) { snprintf(docDir, sizeof(docDir), "%s/Documents", home); chdir(docDir); } CFileMgr::Initialise();|g' src/skel/sdl2/sdl2.cpp
-          sed -i 's/if(APPLE)/if(APPLE AND NOT IOS)/g' CMakeLists.txt
-          sed -i 's/if(NOT ANDROID)/if(NOT ANDROID AND NOT IOS)/g' vendor/librw/src/CMakeLists.txt
+          sed -i '' 's|#include <sys/sysinfo.h>|#include <SDL.h>\n#include <unistd.h>\n#include <sys/sysctl.h>\n#include <mach/mach.h>|g' src/skel/sdl2/sdl2.cpp
+          sed -i '' 's|return GetMacOSUserFilesFolder();|static char szUserFiles[256]; strcpy(szUserFiles, "userfiles"); _psCreateFolder(szUserFiles); return szUserFiles;|g' src/skel/sdl2/sdl2.cpp
+          sed -i '' 's|int main(int argc, char \*argv\[\])|int SDL_main(int argc, char *argv[])|g' src/skel/sdl2/sdl2.cpp
+          sed -i '' 's|CFileMgr::Initialise();|char docDir[1024]; const char* home = getenv("HOME"); if(home) { snprintf(docDir, sizeof(docDir), "%s/Documents", home); chdir(docDir); } CFileMgr::Initialise();|g' src/skel/sdl2/sdl2.cpp
+          sed -i '' 's/if(APPLE)/if(APPLE AND NOT IOS)/g' CMakeLists.txt
+          sed -i '' 's/if(NOT ANDROID)/if(NOT ANDROID AND NOT IOS)/g' vendor/librw/src/CMakeLists.txt
           echo 'if(IOS)' >> vendor/librw/src/CMakeLists.txt
           echo '  target_link_libraries(librw PUBLIC "-framework OpenGLES" "-framework UIKit" "-framework Foundation" "-framework CoreGraphics" "-framework QuartzCore" "-framework Metal" "-framework AudioToolbox" "-framework CoreAudio" "-framework AVFoundation" "-framework GameController" "-framework CoreHaptics" "-framework CoreMotion")' >> vendor/librw/src/CMakeLists.txt
           echo 'endif()' >> vendor/librw/src/CMakeLists.txt
@@ -104,9 +76,9 @@ jobs:
         run: |
           mkdir build-ios && cd build-ios
           cmake .. -G Ninja -DCMAKE_TOOLCHAIN_FILE=/tmp/ios.toolchain.cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_PREFIX_PATH=/tmp/ios-deps -DSDL2_DIR=/tmp/ios-deps/lib/cmake/SDL2 -DOPENAL_INCLUDE_DIR=/tmp/ios-deps/include -DOPENAL_LIBRARY=/tmp/ios-deps/lib/libopenal.a -DLIBRW_PLATFORM=GL3 -DLIBRW_GL3_GFXLIB=SDL2 -DREVC_AUDIO=OAL
-          cmake --build . -j$(nproc)
+          cmake --build . -j$(sysctl -n hw.ncpu)
 
-      - name: Package IPA
+      - name: Package and Sign IPA
         run: |
           mkdir -p Payload/reVC.app
           BIN=$(find build-ios -type f -name "reVC" | head -n 1)
@@ -141,13 +113,14 @@ jobs:
           }, open("Payload/reVC.app/Info.plist", "wb"))
           EOF
           python3 /tmp/mk.py
-          /tmp/ios-deps/bin/zsign -a -f Payload/reVC.app
+          codesign --force --sign - --timestamp=none Payload/reVC.app
           zip -r reVC-iOS.ipa Payload
 
       - uses: actions/upload-artifact@v4
         with:
           name: reVC-iOS-ipa
           path: reVC-iOS.ipa
+
 
 
 
