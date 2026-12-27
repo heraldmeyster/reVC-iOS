@@ -20,7 +20,10 @@ jobs:
 
       - name: Setup SDK and tools
         run: |
-          brew install ninja cmake
+          mkdir -p /tmp/bin
+          curl -sL https://github.com -o /tmp/ninja.zip
+          unzip -q /tmp/ninja.zip -d /tmp/bin && chmod +x /tmp/bin/ninja
+          echo "/tmp/bin" >> $GITHUB_PATH
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
           echo "SDK_PATH=$SDK" >> $GITHUB_ENV
 
