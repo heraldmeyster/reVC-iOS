@@ -1,5 +1,4 @@
-name: Build reVC for iOS (Fast Linux Cross-Compile)
-
+name: Build reVC for iOS
 on:
   push:
     branches: [ "miami", "master", "main" ]
@@ -8,15 +7,12 @@ on:
 jobs:
   build-ios:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Cache iOS SDK, toolchain and dependencies
-        id: cache-ios-deps
+      - id: cache
         uses: actions/cache@v4
         with:
           path: |
@@ -24,29 +20,28 @@ jobs:
             /tmp/ios-sdks
           key: ios-deps-v6-arm64
 
-      - name: Install system build tools
+      - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build clang lld llvm uuid-dev libssl-dev libxml2-dev libbz2-dev zlib1g-dev libplist-dev zip unzip git g++ make
+          sudo apt-get install -y cmake ninja-build clang lld llvm uuid-dev libssl-dev libxml2-dev libbz2-dev zlib1g-dev libplist-dev zip unzip git g++ make python3
           sudo ln -sf /bin/true /usr/bin/codesign
 
-      - name: Setup iOS SDK and zsign
+      - name: Setup SDK and zsign
         run: |
-          if [ "${{ steps.cache-ios-deps.outputs.cache-hit }}" != "true" ]; then
-            HOST="github.com"
-            git clone --depth 1 "https://${HOST}/xybp888/iOS-SDKs.git" /tmp/ios-sdks
-            SDK_PATH=$(find /tmp/ios-sdks -maxdepth 1 -name "iPhoneOS*.sdk" | sort -V | tail -n 1)
-            find "$SDK_PATH" -name "*.tbd" -exec sed -i 's/, arm64e\.x1-ios//g' {} +
-
+          if [ "${{ steps.cache.outputs.cache-hit }}" != "true" ]; then
+            H="github.com"
+            git clone --depth 1 "https://$H/xybp888/iOS-SDKs.git" /tmp/ios-sdks
+            SDK=$(find /tmp/ios-sdks -maxdepth 1 -name "iPhoneOS*.sdk" | sort -V | tail -n 1)
+            find "$SDK" -name "*.tbd" -exec sed -i 's/, arm64e\.x1-ios//g' {} +
             mkdir -p /tmp/ios-deps/bin
-            git clone --depth 1 "https://${HOST}/zhlynn/zsign.git" /tmp/zsign
+            git clone --depth 1 "https://$H/zhlynn/zsign.git" /tmp/zsign
             make -C /tmp/zsign/build/linux -j$(nproc)
             cp $(find /tmp/zsign -type f -executable -name "zsign" | head -n 1) /tmp/ios-deps/bin/zsign
           fi
-          SDK_PATH=$(find /tmp/ios-sdks -maxdepth 1 -name "iPhoneOS*.sdk" | sort -V | tail -n 1)
-          echo "SDK_PATH=$SDK_PATH" >> $GITHUB_ENV
+          SDK=$(find /tmp/ios-sdks -maxdepth 1 -name "iPhoneOS*.sdk" | sort -V | tail -n 1)
+          echo "SDK_PATH=$SDK" >> $GITHUB_ENV
 
-      - name: Create iOS CMake Toolchain
+      - name: Create toolchain
         run: |
           cat << 'EOF' > /tmp/ios.toolchain.cmake
           set(CMAKE_SYSTEM_NAME iOS)
@@ -54,7 +49,6 @@ jobs:
           set(CMAKE_OSX_ARCHITECTURES arm64)
           set(CMAKE_OSX_SYSROOT "$ENV{SDK_PATH}")
           set(CMAKE_OSX_DEPLOYMENT_TARGET "15.0")
-
           set(CMAKE_C_COMPILER clang)
           set(CMAKE_CXX_COMPILER clang++)
           set(CMAKE_OBJC_COMPILER clang)
@@ -65,10 +59,8 @@ jobs:
           set(CMAKE_OBJC_COMPILER_TARGET arm64-apple-ios15.0)
           set(CMAKE_OBJCXX_COMPILER_TARGET arm64-apple-ios15.0)
           set(CMAKE_ASM_COMPILER_TARGET arm64-apple-ios15.0)
-
           set(CMAKE_EXE_LINKER_FLAGS_INIT "-fuse-ld=lld -target arm64-apple-ios15.0 -isysroot $ENV{SDK_PATH} -F$ENV{SDK_PATH}/System/Library/Frameworks")
           set(CMAKE_SHARED_LINKER_FLAGS_INIT "-fuse-ld=lld -target arm64-apple-ios15.0 -isysroot $ENV{SDK_PATH}")
-
           set(CMAKE_FIND_ROOT_PATH "$ENV{SDK_PATH};/tmp/ios-deps")
           set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
           set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
@@ -76,44 +68,26 @@ jobs:
           set(IOS TRUE)
           EOF
 
-      - name: Build SDL2, OpenAL-Soft and mpg123 for iOS (arm64)
-        if: steps.cache-ios-deps.outputs.cache-hit != 'true'
+      - name: Build deps
+        if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          HOST="github.com"
-          git clone --depth 1 --branch release-2.30.9 "https://${HOST}/libsdl-org/SDL.git" /tmp/SDL2
-          cmake -S /tmp/SDL2 -B /tmp/SDL2-build -G Ninja \
-            -DCMAKE_TOOLCHAIN_FILE=/tmp/ios.toolchain.cmake \
-            -DSDL_SHARED=OFF \
-            -DSDL_STATIC=ON \
-            -DCMAKE_INSTALL_PREFIX=/tmp/ios-deps
-          cmake --build /tmp/SDL2-build --config Release -j$(nproc)
-          cmake --install /tmp/SDL2-build
+          H="github.com"
+          git clone --depth 1 --branch release-2.30.9 "https://$H/libsdl-org/SDL.git" /tmp/SDL2
+          cmake -S /tmp/SDL2 -B /tmp/SDL2-b -G Ninja -DCMAKE_TOOLCHAIN_FILE=/tmp/ios.toolchain.cmake -DSDL_SHARED=OFF -DSDL_STATIC=ON -DCMAKE_INSTALL_PREFIX=/tmp/ios-deps
+          cmake --build /tmp/SDL2-b -j$(nproc) && cmake --install /tmp/SDL2-b
 
-          git clone --depth 1 --branch 1.23.1 "https://${HOST}/kcat/openal-soft.git" /tmp/openal
-          cmake -S /tmp/openal -B /tmp/openal-build -G Ninja \
-            -DCMAKE_TOOLCHAIN_FILE=/tmp/ios.toolchain.cmake \
-            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
-            -DLIBTYPE=STATIC \
-            -DALSOFT_UTILS=OFF \
-            -DALSOFT_EXAMPLES=OFF \
-            -DALSOFT_TESTS=OFF \
-            -DCMAKE_INSTALL_PREFIX=/tmp/ios-deps
-          cmake --build /tmp/openal-build --config Release -j$(nproc)
-          cmake --install /tmp/openal-build
+          git clone --depth 1 --branch 1.23.1 "https://$H/kcat/openal-soft.git" /tmp/oal
+          cmake -S /tmp/oal -B /tmp/oal-b -G Ninja -DCMAKE_TOOLCHAIN_FILE=/tmp/ios.toolchain.cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DLIBTYPE=STATIC -DALSOFT_UTILS=OFF -DALSOFT_EXAMPLES=OFF -DALSOFT_TESTS=OFF -DCMAKE_INSTALL_PREFIX=/tmp/ios-deps
+          cmake --build /tmp/oal-b -j$(nproc) && cmake --install /tmp/oal-b
 
-          git clone --depth 1 "https://${HOST}/madebr/mpg123.git" /tmp/mpg123
-          cmake -S /tmp/mpg123/ports/cmake -B /tmp/mpg123-build -G Ninja \
-            -DCMAKE_TOOLCHAIN_FILE=/tmp/ios.toolchain.cmake \
-            -DBUILD_SHARED_LIBS=OFF \
-            -DBUILD_PROGRAMS=OFF \
-            -DNO_ASSEMBLY=ON \
-            -DCMAKE_INSTALL_PREFIX=/tmp/ios-deps
-          cmake --build /tmp/mpg123-build --target libmpg123 --config Release -j$(nproc)
+          git clone --depth 1 "https://$H/madebr/mpg123.git" /tmp/mpg
+          cmake -S /tmp/mpg/ports/cmake -B /tmp/mpg-b -G Ninja -DCMAKE_TOOLCHAIN_FILE=/tmp/ios.toolchain.cmake -DBUILD_SHARED_LIBS=OFF -DBUILD_PROGRAMS=OFF -DNO_ASSEMBLY=ON -DCMAKE_INSTALL_PREFIX=/tmp/ios-deps
+          cmake --build /tmp/mpg-b --target libmpg123 -j$(nproc)
           mkdir -p /tmp/ios-deps/lib /tmp/ios-deps/include
-          cp /tmp/mpg123-build/src/libmpg123/libmpg123.a /tmp/ios-deps/lib/
-          find /tmp/mpg123-build /tmp/mpg123 -name "*123.h" -exec cp {} /tmp/ios-deps/include/ \;
+          cp /tmp/mpg-b/src/libmpg123/libmpg123.a /tmp/ios-deps/lib/
+          find /tmp/mpg-b /tmp/mpg -name "*123.h" -exec cp {} /tmp/ios-deps/include/ \;
 
-      - name: Patch CMakeLists and iOS headers
+      - name: Patch sources
         run: |
           sed -i 's|#include <sys/sysinfo.h>|#include <SDL.h>\n#include <unistd.h>\n#include <sys/sysctl.h>\n#include <mach/mach.h>|g' src/skel/sdl2/sdl2.cpp
           sed -i 's|return GetMacOSUserFilesFolder();|static char szUserFiles[256]; strcpy(szUserFiles, "userfiles"); _psCreateFolder(szUserFiles); return szUserFiles;|g' src/skel/sdl2/sdl2.cpp
@@ -126,95 +100,55 @@ jobs:
           echo 'endif()' >> vendor/librw/src/CMakeLists.txt
           echo 'target_link_libraries(reVC PRIVATE "/tmp/ios-deps/lib/libSDL2main.a")' >> src/CMakeLists.txt
 
-      - name: Configure and Build reVC
+      - name: Build reVC
         run: |
           mkdir build-ios && cd build-ios
-          cmake .. -G Ninja \
-            -DCMAKE_TOOLCHAIN_FILE=/tmp/ios.toolchain.cmake \
-            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
-            -DCMAKE_PREFIX_PATH=/tmp/ios-deps \
-            -DSDL2_DIR=/tmp/ios-deps/lib/cmake/SDL2 \
-            -DOPENAL_INCLUDE_DIR=/tmp/ios-deps/include \
-            -DOPENAL_LIBRARY=/tmp/ios-deps/lib/libopenal.a \
-            -DLIBRW_PLATFORM=GL3 \
-            -DLIBRW_GL3_GFXLIB=SDL2 \
-            -DREVC_AUDIO=OAL
-          cmake --build . --config Release -j$(nproc)
+          cmake .. -G Ninja -DCMAKE_TOOLCHAIN_FILE=/tmp/ios.toolchain.cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_PREFIX_PATH=/tmp/ios-deps -DSDL2_DIR=/tmp/ios-deps/lib/cmake/SDL2 -DOPENAL_INCLUDE_DIR=/tmp/ios-deps/include -DOPENAL_LIBRARY=/tmp/ios-deps/lib/libopenal.a -DLIBRW_PLATFORM=GL3 -DLIBRW_GL3_GFXLIB=SDL2 -DREVC_AUDIO=OAL
+          cmake --build . -j$(nproc)
 
-      - name: Package and Ad-Hoc Sign IPA with zsign
+      - name: Package IPA
         run: |
           mkdir -p Payload/reVC.app
-          BIN_PATH=$(find build-ios -type f -name "reVC" | head -n 1)
-          if [ -z "$BIN_PATH" ]; then
-            echo "Error: reVC binary not found!"
-            exit 1
-          fi
-          cp "$BIN_PATH" Payload/reVC.app/reVC
-          chmod +x Payload/reVC.app/reVC
-
-          cat << 'EOF' > Payload/reVC.app/Info.plist
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://apple.com">
-          <plist version="1.0">
-          <dict>
-            <key>CFBundleDevelopmentRegion</key>
-            <string>en</string>
-            <key>CFBundleExecutable</key>
-            <string>reVC</string>
-            <key>CFBundleIdentifier</key>
-            <string>com.fet1sov.revc</string>
-            <key>CFBundleInfoDictionaryVersion</key>
-            <string>6.0</string>
-            <key>CFBundleName</key>
-            <string>reVC</string>
-            <key>CFBundlePackageType</key>
-            <string>APPL</string>
-            <key>CFBundleShortVersionString</key>
-            <string>1.0</string>
-            <key>CFBundleVersion</key>
-            <string>1</string>
-            <key>CFBundleSupportedPlatforms</key>
-            <array>
-              <string>iPhoneOS</string>
-            </array>
-            <key>DTPlatformName</key>
-            <string>iphoneos</string>
-            <key>DTSDKName</key>
-            <string>iphoneos15.0</string>
-            <key>UIDeviceFamily</key>
-            <array>
-              <integer>1</integer>
-              <integer>2</integer>
-            </array>
-            <key>LSRequiresIPhoneOS</key>
-            <true/>
-            <key>UIFileSharingEnabled</key>
-            <true/>
-            <key>LSSupportsOpeningDocumentsInPlace</key>
-            <true/>
-            <key>UIStatusBarHidden</key>
-            <true/>
-            <key>UIRequiresFullScreen</key>
-            <true/>
-            <key>UISupportedInterfaceOrientations</key>
-            <array>
-              <string>UIInterfaceOrientationLandscapeLeft</string>
-              <string>UIInterfaceOrientationLandscapeRight</string>
-            </array>
-            <key>MinimumOSVersion</key>
-            <string>15.0</string>
-          </dict>
-          </plist>
+          BIN=$(find build-ios -type f -name "reVC" | head -n 1)
+          test -n "$BIN" && cp "$BIN" Payload/reVC.app/reVC && chmod +x Payload/reVC.app/reVC
+          cat << 'EOF' > /tmp/mk.py
+          import zlib, struct, plistlib
+          w = h = 120
+          raw = b"".join(b"\x00" + b"\xff\x66\x00\xff" * w for _ in range(h))
+          ch = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+          png = b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + ch(b"IDAT", zlib.compress(raw)) + ch(b"IEND", b"")
+          open("Payload/reVC.app/AppIcon.png", "wb").write(png)
+          plistlib.dump({
+            "CFBundleDevelopmentRegion": "en",
+            "CFBundleExecutable": "reVC",
+            "CFBundleIdentifier": "com.fet1sov.revc",
+            "CFBundleInfoDictionaryVersion": "6.0",
+            "CFBundleName": "reVC",
+            "CFBundleDisplayName": "reVC",
+            "CFBundleIconFile": "AppIcon.png",
+            "CFBundlePackageType": "APPL",
+            "CFBundleShortVersionString": "1.0",
+            "CFBundleVersion": "1",
+            "CFBundleSupportedPlatforms": ["iPhoneOS"],
+            "UIDeviceFamily": list((1, 2)),
+            "LSRequiresIPhoneOS": True,
+            "UIFileSharingEnabled": True,
+            "LSSupportsOpeningDocumentsInPlace": True,
+            "UIStatusBarHidden": True,
+            "UIRequiresFullScreen": True,
+            "UISupportedInterfaceOrientations": ["UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"],
+            "MinimumOSVersion": "15.0"
+          }, open("Payload/reVC.app/Info.plist", "wb"))
           EOF
-
+          python3 /tmp/mk.py
           /tmp/ios-deps/bin/zsign -a -f Payload/reVC.app
           zip -r reVC-iOS.ipa Payload
 
-      - name: Upload IPA Artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: reVC-iOS-ipa
           path: reVC-iOS.ipa
+
 
 
 
