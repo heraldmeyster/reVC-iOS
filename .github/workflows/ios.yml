@@ -1,4 +1,4 @@
-name: Build reVC for iOS (macOS Native)
+name: Build reVC for iOS (macOS Intel All-In-One)
 on:
   push:
     branches: [ "miami", "master", "main" ]
@@ -16,7 +16,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: /tmp/ios-deps
-          key: macos-ios-deps-v1
+          key: macos-intel-ios-deps-v4
 
       - name: Setup SDK and tools
         run: |
@@ -24,36 +24,22 @@ jobs:
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
           echo "SDK_PATH=$SDK" >> $GITHUB_ENV
 
-      - name: Create toolchain
-        run: |
-          cat << 'EOF' > /tmp/ios.toolchain.cmake
-          set(CMAKE_SYSTEM_NAME iOS)
-          set(CMAKE_SYSTEM_PROCESSOR arm64)
-          set(CMAKE_OSX_ARCHITECTURES arm64)
-          set(CMAKE_OSX_SYSROOT "$ENV{SDK_PATH}")
-          set(CMAKE_OSX_DEPLOYMENT_TARGET "15.0")
-          set(CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED NO)
-          set(CMAKE_FIND_ROOT_PATH "$ENV{SDK_PATH};/tmp/ios-deps")
-          set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
-          set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
-          set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
-          set(IOS TRUE)
-          EOF
-
       - name: Build deps
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
           H="github.com"
+          FLAGS="-DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DCMAKE_OSX_SYSROOT=$SDK_PATH -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY -DCMAKE_FIND_ROOT_PATH=$SDK_PATH;/tmp/ios-deps -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY -DCMAKE_IGNORE_PATH=/usr/local;/opt/homebrew -DCMAKE_THREAD_LIBS_INIT=-lpthread -DCMAKE_HAVE_THREADS_LIBRARY=1 -DCMAKE_USE_PTHREADS_INIT=1 -DCMAKE_INSTALL_PREFIX=/tmp/ios-deps"
+
           git clone --depth 1 --branch release-2.30.9 "https://$H/libsdl-org/SDL.git" /tmp/SDL2
-          cmake -S /tmp/SDL2 -B /tmp/SDL2-b -G Ninja -DCMAKE_TOOLCHAIN_FILE=/tmp/ios.toolchain.cmake -DSDL_SHARED=OFF -DSDL_STATIC=ON -DCMAKE_INSTALL_PREFIX=/tmp/ios-deps
+          cmake -S /tmp/SDL2 -B /tmp/SDL2-b -G Ninja $FLAGS -DSDL_SHARED=OFF -DSDL_STATIC=ON -DHAVE_PTHREADS=ON
           cmake --build /tmp/SDL2-b -j$(sysctl -n hw.ncpu) && cmake --install /tmp/SDL2-b
 
           git clone --depth 1 --branch 1.23.1 "https://$H/kcat/openal-soft.git" /tmp/oal
-          cmake -S /tmp/oal -B /tmp/oal-b -G Ninja -DCMAKE_TOOLCHAIN_FILE=/tmp/ios.toolchain.cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DLIBTYPE=STATIC -DALSOFT_UTILS=OFF -DALSOFT_EXAMPLES=OFF -DALSOFT_TESTS=OFF -DCMAKE_INSTALL_PREFIX=/tmp/ios-deps
+          cmake -S /tmp/oal -B /tmp/oal-b -G Ninja $FLAGS -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DLIBTYPE=STATIC -DALSOFT_UTILS=OFF -DALSOFT_EXAMPLES=OFF -DALSOFT_TESTS=OFF
           cmake --build /tmp/oal-b -j$(sysctl -n hw.ncpu) && cmake --install /tmp/oal-b
 
           git clone --depth 1 "https://$H/madebr/mpg123.git" /tmp/mpg
-          cmake -S /tmp/mpg/ports/cmake -B /tmp/mpg-b -G Ninja -DCMAKE_TOOLCHAIN_FILE=/tmp/ios.toolchain.cmake -DBUILD_SHARED_LIBS=OFF -DBUILD_PROGRAMS=OFF -DNO_ASSEMBLY=ON -DCMAKE_INSTALL_PREFIX=/tmp/ios-deps
+          cmake -S /tmp/mpg/ports/cmake -B /tmp/mpg-b -G Ninja $FLAGS -DBUILD_SHARED_LIBS=OFF -DBUILD_PROGRAMS=OFF -DNO_ASSEMBLY=ON
           cmake --build /tmp/mpg-b --target libmpg123 -j$(sysctl -n hw.ncpu)
           mkdir -p /tmp/ios-deps/lib /tmp/ios-deps/include
           cp /tmp/mpg-b/src/libmpg123/libmpg123.a /tmp/ios-deps/lib/
@@ -75,21 +61,44 @@ jobs:
       - name: Build reVC
         run: |
           mkdir build-ios && cd build-ios
-          cmake .. -G Ninja -DCMAKE_TOOLCHAIN_FILE=/tmp/ios.toolchain.cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_PREFIX_PATH=/tmp/ios-deps -DSDL2_DIR=/tmp/ios-deps/lib/cmake/SDL2 -DOPENAL_INCLUDE_DIR=/tmp/ios-deps/include -DOPENAL_LIBRARY=/tmp/ios-deps/lib/libopenal.a -DLIBRW_PLATFORM=GL3 -DLIBRW_GL3_GFXLIB=SDL2 -DREVC_AUDIO=OAL
+          cmake .. -G Ninja \
+            -DIOS=TRUE \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
+            -DCMAKE_OSX_SYSROOT=$SDK_PATH \
+            -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
+            -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO \
+            -DCMAKE_FIND_ROOT_PATH="$SDK_PATH;/tmp/ios-deps" \
+            -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY \
+            -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
+            -DCMAKE_IGNORE_PATH="/usr/local;/opt/homebrew" \
+            -DCMAKE_THREAD_LIBS_INIT="-lpthread" \
+            -DCMAKE_HAVE_THREADS_LIBRARY=1 \
+            -DCMAKE_USE_PTHREADS_INIT=1 \
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+            -DCMAKE_PREFIX_PATH=/tmp/ios-deps \
+            -DSDL2_DIR=/tmp/ios-deps/lib/cmake/SDL2 \
+            -DOPENAL_INCLUDE_DIR=/tmp/ios-deps/include \
+            -DOPENAL_LIBRARY=/tmp/ios-deps/lib/libopenal.a \
+            -DLIBRW_PLATFORM=GL3 \
+            -DLIBRW_GL3_GFXLIB=SDL2 \
+            -DREVC_AUDIO=OAL
           cmake --build . -j$(sysctl -n hw.ncpu)
 
       - name: Package and Sign IPA
         run: |
           mkdir -p Payload/reVC.app
-          BIN=$(find build-ios -type f -name "reVC" | head -n 1)
+          BIN=$(find build-ios -type f -name "reVC" -perm +111 | head -n 1)
           test -n "$BIN" && cp "$BIN" Payload/reVC.app/reVC && chmod +x Payload/reVC.app/reVC
+          file Payload/reVC.app/reVC
           cat << 'EOF' > /tmp/mk.py
           import zlib, struct, plistlib
           w = h = 120
           raw = b"".join(b"\x00" + b"\xff\x66\x00\xff" * w for _ in range(h))
           ch = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
           png = b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + ch(b"IDAT", zlib.compress(raw)) + ch(b"IEND", b"")
-          open("Payload/reVC.app/AppIcon.png", "wb").write(png)
+          open("Payload/reVC.app/AppIcon60x60@2x.png", "wb").write(png)
           plistlib.dump({
             "CFBundleDevelopmentRegion": "en",
             "CFBundleExecutable": "reVC",
@@ -97,7 +106,7 @@ jobs:
             "CFBundleInfoDictionaryVersion": "6.0",
             "CFBundleName": "reVC",
             "CFBundleDisplayName": "reVC",
-            "CFBundleIconFile": "AppIcon.png",
+            "CFBundleIcons": {"CFBundlePrimaryIcon": {"CFBundleIconFiles": ["AppIcon60x60"], "UIPrerenderedIcon": True}},
             "CFBundlePackageType": "APPL",
             "CFBundleShortVersionString": "1.0",
             "CFBundleVersion": "1",
@@ -114,12 +123,14 @@ jobs:
           EOF
           python3 /tmp/mk.py
           codesign --force --sign - --timestamp=none Payload/reVC.app
+          codesign -vvv Payload/reVC.app
           zip -r reVC-iOS.ipa Payload
 
       - uses: actions/upload-artifact@v4
         with:
           name: reVC-iOS-ipa
           path: reVC-iOS.ipa
+
 
 
 
