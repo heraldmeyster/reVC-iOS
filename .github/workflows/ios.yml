@@ -1,4 +1,4 @@
-name: Build reVC for iOS (macOS Intel All-In-One)
+name: Build reVC for iOS (macOS Intel Fast)
 on:
   push:
     branches: [ "miami", "master", "main" ]
@@ -16,7 +16,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: /tmp/ios-deps
-          key: macos-intel-ios-deps-v4
+          key: macos-intel-ios-deps-v6
 
       - name: Setup SDK and tools
         run: |
@@ -31,10 +31,10 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
           H="github.com"
-          FLAGS="-DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DCMAKE_OSX_SYSROOT=$SDK_PATH -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY -DCMAKE_FIND_ROOT_PATH=$SDK_PATH;/tmp/ios-deps -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY -DCMAKE_IGNORE_PATH=/usr/local;/opt/homebrew -DCMAKE_THREAD_LIBS_INIT=-lpthread -DCMAKE_HAVE_THREADS_LIBRARY=1 -DCMAKE_USE_PTHREADS_INIT=1 -DCMAKE_INSTALL_PREFIX=/tmp/ios-deps"
+          FLAGS="-DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DCMAKE_OSX_SYSROOT=$SDK_PATH -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY -DCMAKE_FIND_ROOT_PATH=$SDK_PATH;/tmp/ios-deps -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY -DCMAKE_IGNORE_PATH=/usr/local;/opt/homebrew -DCMAKE_THREAD_LIBS_INIT=-lpthread -DCMAKE_HAVE_THREADS_LIBRARY=1 -DCMAKE_USE_PTHREADS_INIT=1 -DCMAKE_C_FLAGS=-w -DCMAKE_CXX_FLAGS=-w -DCMAKE_INSTALL_PREFIX=/tmp/ios-deps"
 
           git clone --depth 1 --branch release-2.30.9 "https://$H/libsdl-org/SDL.git" /tmp/SDL2
-          cmake -S /tmp/SDL2 -B /tmp/SDL2-b -G Ninja $FLAGS -DSDL_SHARED=OFF -DSDL_STATIC=ON -DHAVE_PTHREADS=ON
+          cmake -S /tmp/SDL2 -B /tmp/SDL2-b -G Ninja $FLAGS -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST=OFF -DHAVE_PTHREADS=ON
           cmake --build /tmp/SDL2-b -j$(sysctl -n hw.ncpu) && cmake --install /tmp/SDL2-b
 
           git clone --depth 1 --branch 1.23.1 "https://$H/kcat/openal-soft.git" /tmp/oal
@@ -43,6 +43,7 @@ jobs:
 
           git clone --depth 1 "https://$H/madebr/mpg123.git" /tmp/mpg
           cmake -S /tmp/mpg/ports/cmake -B /tmp/mpg-b -G Ninja $FLAGS -DBUILD_SHARED_LIBS=OFF -DBUILD_PROGRAMS=OFF -DNO_ASSEMBLY=ON
+          sed -i '' 's/#define HAVE_STRERROR_L 1//g' /tmp/mpg-b/src/config.h
           cmake --build /tmp/mpg-b --target libmpg123 -j$(sysctl -n hw.ncpu)
           mkdir -p /tmp/ios-deps/lib /tmp/ios-deps/include
           cp /tmp/mpg-b/src/libmpg123/libmpg123.a /tmp/ios-deps/lib/
@@ -65,6 +66,7 @@ jobs:
         run: |
           mkdir build-ios && cd build-ios
           cmake .. -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
             -DIOS=TRUE \
             -DCMAKE_SYSTEM_NAME=iOS \
             -DCMAKE_OSX_ARCHITECTURES=arm64 \
@@ -79,6 +81,8 @@ jobs:
             -DCMAKE_THREAD_LIBS_INIT="-lpthread" \
             -DCMAKE_HAVE_THREADS_LIBRARY=1 \
             -DCMAKE_USE_PTHREADS_INIT=1 \
+            -DCMAKE_C_FLAGS="-w -Wno-implicit-function-declaration -Wno-int-conversion" \
+            -DCMAKE_CXX_FLAGS="-w -Wno-int-conversion" \
             -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
             -DCMAKE_PREFIX_PATH=/tmp/ios-deps \
             -DSDL2_DIR=/tmp/ios-deps/lib/cmake/SDL2 \
@@ -133,6 +137,7 @@ jobs:
         with:
           name: reVC-iOS-ipa
           path: reVC-iOS.ipa
+
 
 
 
